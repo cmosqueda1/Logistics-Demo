@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Logistics Automation Lab — Chris Mosqueda (v8.6.4)</title>
+  <meta name="description" content="Two‑month range pickers (fixed overlay & selection), seasonality forecasts, CSV export, zoomable chart, drag‑and‑drop views, simple SQL copy." />
+  <style>
+    :root { --bg:#0b0f14; --panel:#101620; --panel-2:#121a26; --text:#e8eef6; --muted:#a9b5c3; --brand:#6ee7ff; --accent:#90f; --ok:#37d399; --warn:#ffd166; --bad:#ef4444; --card:#0d131c; --chip:#1b2430; --shadow:0 8px 24px rgba(0,0,0,.35); --br:16px }
+    [data-theme="light"]{ --bg:#f6f8fb; --panel:#ffffff; --panel-2:#f9fafb; --text:#0b1220; --muted:#4b5563; --brand:#0ea5e9; --accent:#6d28d9; --ok:#16a34a; --warn:#b45309; --bad:#dc2626; --card:#f3f4f6; --chip:#e5e7eb; --shadow:0 8px 24px rgba(2,6,23,.08) }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial;background:var(--bg);color:var(--text)}
+    .app{display:grid;grid-template-columns:320px 1fr;grid-template-rows:auto 1fr;min-height:100vh}
+    header{grid-column:1/-1;display:flex;align-items:center;gap:12px;justify-content:space-between;padding:14px 18px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));position:sticky;top:0;z-index:5;backdrop-filter:blur(6px);border-bottom:1px solid rgba(148,163,184,.15)}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:36px;height:36px;border-radius:10px;background: radial-gradient( 120% 120% at 20% 10%, var(--brand), var(--accent));box-shadow: var(--shadow)}
+    .title{display:flex;flex-direction:column}
+    .title h1{font-size:16px;margin:0 0 2px 0}
+    .title small{color:var(--muted)}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{appearance:none;border:0;border-radius:12px;padding:10px 12px;background:var(--chip);color:var(--text);cursor:pointer;box-shadow:var(--shadow)}
+    .pill{padding:6px 10px;border-radius:999px;background:var(--chip);color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+
+    aside.sidebar{padding:16px;background:var(--panel);border-right:1px solid rgba(148,163,184,.15);overflow:auto;position:relative}
+    .stack{display:flex;flex-direction:column;gap:12px}
+    .card{background:var(--panel-2);border:1px solid rgba(148,163,184,.12);border-radius:var(--br);padding:14px;box-shadow:var(--shadow)}
+    .main{padding:16px;overflow:auto;background:var(--panel);position:relative}
+
+    .views{display:grid;grid-template-columns:1.2fr .8fr;gap:12px;align-items:start}
+    .span-2{grid-column:1/-1}
+    .view{position:relative}
+    .drag-handle{position:absolute;right:10px;top:10px;font-size:12px;color:var(--muted);cursor:grab}
+
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace}
+    .muted{color:var(--muted)}
+    table{width:100%;border-collapse:separate;border-spacing:0 8px}
+    th, td{text-align:left;padding:10px 12px}
+    th{font-size:12px;color:var(--muted)}
+    tr{background:var(--panel-2)}
+    tr td:first-child, tr th:first-child{border-top-left-radius:10px;border-bottom-left-radius:10px}
+    tr td:last-child, tr th:last-child{border-top-right-radius:10px;border-bottom-right-radius:10px}
+    .badge{padding:4px 8px;border-radius:999px;font-size:11px}
+    .b-ok{background: rgba(34,197,94,.15); color: var(--ok)}
+    .b-warn{background: rgba(245,158,11,.15); color: var(--warn)}
+    .b-bad{background: rgba(239,68,68,.15); color: var(--bad)}
+
+    .chart-wrap{height:360px;width:100%}
+    .chart-toolbar{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+    .chart-wrap canvas{height:100% !important;width:100% !important;display:block}
+
+    select[multiple]{width:100%;min-height:160px;border-radius:12px;border:1px solid rgba(148,163,184,.2);background:transparent;color:var(--text);padding:8px}
+    .hint{font-size:12px;color:var(--muted);margin-top:6px}
+    .callout{background:rgba(148,163,184,.08);border:1px dashed rgba(148,163,184,.25);padding:10px;border-radius:12px}
+
+    .form-vertical{display:flex;flex-direction:column;gap:10px}
+    .field>label{display:block;margin-bottom:6px;color:var(--muted)}
+    .field select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid rgba(148,163,184,.2);background:transparent;color:var(--text)}
+
+    /* Range input chip */
+    .range-input{display:flex;align-items:center;gap:6px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.25);padding:8px 10px;border-radius:12px;cursor:pointer}
+    .range-input .value{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .popover{position:relative}
+    .popover .pop{position:fixed;z-index:9999;top:0;left:0;background:var(--panel-2);border:1px solid rgba(148,163,184,.2);border-radius:12px;box-shadow:var(--shadow);padding:10px;display:none;max-width:calc(100vw - 24px)}
+    .popover.open .pop{display:block}
+
+    /* Two-month calendar */
+    .rp{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .cal{width:320px}
+    .cal .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+    .cal .head .title{font-weight:600}
+    .cal .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+    .cal .dow{font-size:11px;color:var(--muted);text-align:center}
+    .cal .day{padding:6px 0;text-align:center;border-radius:8px;cursor:pointer}
+    .cal .day.off{opacity:.35;cursor:default}
+    .cal .day.sel{background:rgba(110,231,255,.25);}
+    .cal .day.in{background:rgba(110,231,255,.12);}
+    .cal .nav{display:flex;gap:6px}
+    .cal button.icon{padding:6px 8px;border-radius:8px;background:var(--chip);border:0;color:var(--text)}
+    .pop .footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--muted);font-size:12px}
+
+    @media (max-width: 1100px){ .views{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div class="title">
+        <h1>Logistics Automation Lab</h1>
+        <small>By Chris Mosqueda — v8.6.4 (calendar highlight style)</small>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="pill" id="state-pill">State: <strong style="margin-left:6px">Demo</strong></span>
+      <button id="themeToggle" title="Toggle Light/Dark">🌓 Theme</button>
+      <button id="downloadTemplate">⬇️ CSV Template</button>
+      <button id="exportFiltered">⬇️ Export Filtered</button>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <div class="stack">
+      <div class="card">
+        <h3>1) Data Source</h3>
+        <input type="file" id="fileInput" accept=".csv" />
+        <div class="muted" style="margin-top:6px">No file? Built‑in demo loads automatically.</div>
+      </div>
+
+      <div class="card">
+        <h3>2) Filters</h3>
+        <div class="form-vertical">
+          <div class="field">
+            <label>Pickup Date Range</label>
+            <div id="pickupRange" class="popover">
+              <div class="range-input"><span>📅</span><div class="value" id="pickupLabel">Select range…</div></div>
+              <div class="pop">
+                <div class="rp" id="pickupCalendars"></div>
+                <div class="footer"><span class="sel" id="pickupSel"></span><div class="navBtns"><button id="pickupClear" class="icon">Clear</button></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Delivered Date Range</label>
+            <div id="delivRange" class="popover">
+              <div class="range-input"><span>📅</span><div class="value" id="delivLabel">Select range…</div></div>
+              <div class="pop">
+                <div class="rp" id="delivCalendars"></div>
+                <div class="footer"><span class="sel" id="delivSel"></span><div class="navBtns"><button id="delivClear" class="icon">Clear</button></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="field"><label for="locMulti">B Scan Loc</label><select id="locMulti" multiple size="10"></select></div>
+          <div class="hint">Tip: Ctrl/Cmd‑click to select multiple. Use Shift for ranges.</div>
+          <div class="field"><label for="service">Service</label><select id="service"><option value="">Any</option><option>Ground</option><option>Priority</option></select></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:2px">
+            <button id="applyFilters">Apply</button>
+            <button id="clearFilters">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3) Prediction Guardrails</h3>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center">
+          <label for="optPct">Optimistic %</label>
+          <input type="text" id="optPct" value="25" style="width:120px;text-align:right" />
+          <label for="minPct">Minimum %</label>
+          <input type="text" id="minPct" value="-20" style="width:120px;text-align:right" />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+          <button id="applyGuardrails">Apply</button>
+        </div>
+        <div class="muted" style="margin-top:6px">Forecast = trend × (weekday pattern) × (1 ± your %).</div>
+      </div>
+
+      <div class="card">
+        <h3>4) SQL Example + Plain‑English Guide</h3>
+        <pre id="sqlBox" class="mono" style="white-space:pre-wrap; margin:0"></pre>
+        <div id="sqlExplain" class="callout" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="views" id="views">
+      <div class="view card span-2" draggable="true" data-view="kpis">
+        <span class="drag-handle">⠿ drag</span>
+        <h3>KPI Snapshot</h3>
+        <div class="grid" style="grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px" id="kpiGrid"></div>
+      </div>
+
+      <div class="view card" draggable="true" data-view="chart">
+        <span class="drag-handle">⠿ drag</span>
+        <h3>Shipments over Time (+Forecast)</h3>
+        <div class="chart-wrap"><canvas id="chart"></canvas></div>
+        <div class="chart-toolbar">
+          <button id="zoomIn">＋ Zoom</button>
+          <button id="zoomOut">－ Zoom</button>
+          <button id="resetZoom">Reset</button>
+        </div>
+        <div class="muted">Actual is solid; forecasts are dotted and begin at the last actual point. Use mouse wheel/pinch to zoom, drag to pan.</div>
+      </div>
+
+      <div class="view card" draggable="true" data-view="bycat">
+        <span class="drag-handle">⠿ drag</span>
+        <h3>Units by Category</h3>
+        <div id="byCategory" class="stack"></div>
+      </div>
+
+      <div class="view card span-2" draggable="true" data-view="table">
+        <span class="drag-handle">⠿ drag</span>
+        <h3>Shipments (Filtered)</h3>
+        <div style="overflow:auto; max-height:42vh; margin-top:8px">
+          <table id="tbl"><thead><tr>
+            <th>Pro #</th><th>B Scan Loc</th><th>Service</th><th>PickupDate</th><th>DelivDate</th><th>Weight</th><th>Status</th>
+          </tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<script>
+(function(){
+  const state = { theme:(localStorage.getItem('theme')||'dark'), data:[], filtered:[], chart:null };
+  const qs = s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s)); const fmt=n=>Number(n).toLocaleString();
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const applyTheme=()=>{ document.documentElement.setAttribute('data-theme', state.theme); localStorage.setItem('theme', state.theme); };
+  qs('#themeToggle').addEventListener('click',()=>{ state.theme= state.theme==='dark'?'light':'dark'; applyTheme(); if(state.chart) state.chart.update('none');}); applyTheme();
+
+  // ===== Two‑month range picker (fixed overlay & selection) =====
+  class TwoMonthRange {
+    constructor(container, onChange){ this.root=container; this.onChange=onChange; this.from=null; this.to=null; const t=new Date(); this.viewL=new Date(Date.UTC(t.getFullYear(), t.getMonth(), 1)); this.viewR=new Date(Date.UTC(t.getFullYear(), t.getMonth()+1, 1)); this.min=null; this.max=null; this._setup(); }
+    _setup(){ const chip=this.root.querySelector('.range-input'); chip.addEventListener('click',()=>{ this.root.classList.toggle('open'); this._place(); this.render(); }); document.addEventListener('click',(e)=>{ if(!this.root.contains(e.target)) this.root.classList.remove('open'); }); this.root.querySelector('.pop').addEventListener('click',e=> e.stopPropagation()); window.addEventListener('resize',()=>{ if(this.root.classList.contains('open')) this._place(); }); window.addEventListener('scroll',()=>{ if(this.root.classList.contains('open')) this._place(); }, true); }
+    _place(){ const pop=this.root.querySelector('.pop'); const chip=this.root.querySelector('.range-input'); const r=chip.getBoundingClientRect(); const width=Math.min(672, window.innerWidth-24); const left=Math.min(Math.max(12, r.left), window.innerWidth - width - 12); const top=r.bottom + 6; pop.style.left=left+'px'; pop.style.top=top+'px'; pop.style.width=width+'px'; }
+    setBounds(minISO,maxISO){ this.min=minISO? new Date(minISO):null; this.max=maxISO? new Date(maxISO):null; }
+    setRange(fISO,tISO){ this.from=fISO? new Date(fISO):null; this.to=tISO? new Date(tISO):null; this._updateLabel(); }
+    getRange(){ const iso=d=>d? d.toISOString().slice(0,10):''; return {from: iso(this.from), to: iso(this.to)}; }
+    nav(dir){ this.viewL = new Date(Date.UTC(this.viewL.getUTCFullYear(), this.viewL.getUTCMonth()+dir, 1)); this.viewR = new Date(Date.UTC(this.viewL.getUTCFullYear(), this.viewL.getUTCMonth()+1, 1)); this.render(); }
+    clear(){ this.from=this.to=null; this._updateLabel(); this.render(); this.onChange?.(this.getRange()); }
+    _updateLabel(){ const {from,to}=this.getRange(); this.root.querySelector('.value').textContent = (from && to)? `${from}  –  ${to}` : (from||to||'Select range…'); this.root.querySelector('.footer .sel').textContent = (from && to)? `${from} → ${to}` : (from||'No dates selected'); }
+    _mkCalendar(date){ const cal=document.createElement('div'); cal.className='cal'; const head=document.createElement('div'); head.className='head'; const title=document.createElement('div'); title.className='title'; title.textContent=date.toLocaleString(undefined,{month:'long', year:'numeric'}); const nav=document.createElement('div'); nav.className='nav'; const prev=document.createElement('button'); prev.className='icon prev'; prev.textContent='«'; const next=document.createElement('button'); next.className='icon next'; next.textContent='»'; nav.appendChild(prev); nav.appendChild(next); head.appendChild(title); head.appendChild(nav); const grid=document.createElement('div'); grid.className='grid'; ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>{ const el=document.createElement('div'); el.className='dow'; el.textContent=d; grid.appendChild(el); }); const firstDow = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(),1)).getUTCDay(); const daysInMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth()+1,0)).getUTCDate(); for(let i=0;i<firstDow;i++){ const e=document.createElement('div'); e.className='day off'; grid.appendChild(e); } for(let d=1; d<=daysInMonth; d++){ const dt=new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), d)); const cell=document.createElement('div'); cell.className='day'; cell.textContent=String(d); const iso=dt.toISOString().slice(0,10); cell.dataset.d=iso; const disabled = (this.min && dt<this.min) || (this.max && dt>this.max); if(disabled){ cell.classList.add('off'); }
+        const a=this.from? +this.from:null, b=this.to? +this.to: a; const t=+dt; if(a!==null && t>=Math.min(a,b) && t<=Math.max(a,b)) cell.classList.add('in');
+        if((this.from && iso===this.getRange().from) || (this.to && iso===this.getRange().to)) cell.classList.add('sel');
+        cell.addEventListener('click',()=>{ if(disabled) return; if(!this.from || (this.from && this.to)){ this.from=dt; this.to=null; } else { if(dt<this.from){ this.to=this.from; this.from=dt; } else { this.to=dt; } this.root.classList.remove('open'); this.onChange?.(this.getRange()); }
+          this._updateLabel(); this.render(); });
+        grid.appendChild(cell); }
+      cal.appendChild(head); cal.appendChild(grid); return {cal, prev, next}; }
+    render(){ const wrap=this.root.querySelector('.rp'); wrap.innerHTML=''; const L=this._mkCalendar(this.viewL); const R=this._mkCalendar(this.viewR); wrap.appendChild(L.cal); wrap.appendChild(R.cal); L.prev.onclick=()=>this.nav(-1); L.next.onclick=()=>this.nav(+1); R.prev.onclick=()=>this.nav(-1); R.next.onclick=()=>this.nav(+1); this._updateLabel(); this.root.querySelector('.footer .sel').textContent=this.root.querySelector('.value').textContent; const clearBtn=this.root.querySelector('.navBtns button'); if(clearBtn) clearBtn.onclick=()=>this.clear(); }
+  }
+
+  // Instantiate pickers first
+  const pickRange = new TwoMonthRange(qs('#pickupRange'), ()=>{});
+  const delivRange = new TwoMonthRange(qs('#delivRange'), ()=>{});
+
+  // Helpers
+  function labelForRange(r,arrow='–'){ return (r.from && r.to)? `${r.from} ${arrow} ${r.to}` : (r.from||'Select range…'); }
+  function updatePickerLabels(){ qs('#pickupLabel').textContent = labelForRange(pickRange.getRange()); qs('#delivLabel').textContent = labelForRange(delivRange.getRange()); qs('#pickupSel').textContent = labelForRange(pickRange.getRange(),'→'); qs('#delivSel').textContent = labelForRange(delivRange.getRange(),'→'); }
+
+  // Demo data
+  const locsAll = ['FTW','DAL','RBZ','AUS','HOU','PHX','LAX','SAT','OKC','ELP'];
+  const services = ['Ground','Priority'];
+  const statuses = ['Delivered','In Transit','Exception'];
+  function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+  function sample(arr){ return arr[rand(0,arr.length-1)]; }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function dstr(y,m,d){ return `${y}-${pad(m)}-${pad(d)}`; }
+
+  const rows = [];
+  const start = new Date('2025-07-01');
+  const days = 30; let pro = 495000;
+  for(let i=0;i<days;i++){
+    const day = new Date(+start + i*86400000);
+    const pickupsToday = rand(1,6);
+    for(let k=0;k<pickupsToday;k++){
+      const loc = sample(locsAll); const svc = sample(services); const weight = rand(40,200); const status = sample(statuses);
+      const pd = dstr(day.getFullYear(), day.getMonth()+1, day.getDate());
+      const dd = dstr(day.getFullYear(), day.getMonth()+1, Math.min(day.getDate()+rand(1,4), 31));
+      rows.push([String(++pro), loc, svc, pd, dd, weight, status]);
+    }
+  }
+  const demoCSV = 'Pro,B Scan Loc,Service,PickupDate,DelivDate,Weight,Status\n' + rows.map(r=>r.join(',')).join('\n');
+
+  // CSV helpers
+  function parseCSV(text){ const lines=text.trim().split(/\r?\n/); const headers=lines.shift().split(',').map(s=>s.trim()); return lines.map(line=>{ const parts=[]; let cur='',inQ=false; for(let i=0;i<line.length;i++){const c=line[i]; if(c==='"'){inQ=!inQ; continue;} if(c===','&&!inQ){parts.push(cur); cur='';} else cur+=c;} parts.push(cur); const o={}; headers.forEach((h,i)=>o[h]= (parts[i]||'').trim()); return o; }); }
+  function csvEscape(v){ const s=String(v??''); if(/[",\n]/.test(s)) return '"'+s.replaceAll('"','""')+'"'; return s; }
+  function download(name, text){ try{ const blob=new Blob([text],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(()=>{ document.body.removeChild(a); URL.revokeObjectURL(url); },0);} catch(e){ alert('Download may be blocked by this preview. Save this page as an .html and open in your browser.'); } }
+  qs('#downloadTemplate').addEventListener('click',()=>{ const t='Pro,B Scan Loc,Service,PickupDate,DelivDate,Weight,Status\n123456,FTW,Ground,2025-08-01,2025-08-03,100,Delivered\n'; download('shipments_template.csv', t); });
+  qs('#exportFiltered').addEventListener('click',()=>{ if(!state.filtered.length) return alert('No filtered rows to export yet.'); const headers=Object.keys(state.filtered[0]); const body=state.filtered.map(r=>headers.map(h=>csvEscape(r[h])).join(',')).join('\n'); download('shipments_filtered.csv', headers.join(',')+'\n'+body); });
+
+  // SQL copy
+  function buildSQLAndExplain(){ const p=pickRange.getRange(); const d=delivRange.getRange(); const locs=getSelectedLocs(); const svc=qs('#service').value; const locList=locs.length? locs.map(x=>`'${x}'`).join(', '): `'AUS','DAL','FTW'`; const lines=['SELECT','    PickupDate,','    COUNT(*) AS Shipments','FROM dbo.Shipments','WHERE 1=1']; if(p.from && p.to) lines.push(`  AND PickupDate BETWEEN '${p.from}' AND '${p.to}'`); if(d.from && d.to) lines.push(`  AND DelivDate BETWEEN '${d.from}' AND '${d.to}'`); if(locs.length) lines.push(`  AND BScanLoc IN (${locList})`); else lines.push(`  -- AND BScanLoc IN (${locList})  -- example`); if(svc) lines.push(`  AND Service = '${svc}'`); else lines.push(`  -- AND Service = 'Ground'  -- example`); lines.push('GROUP BY PickupDate','ORDER BY PickupDate;'); qs('#sqlBox').textContent=lines.join('\n'); qs('#sqlExplain').innerHTML='<b>Plain English</b>: Count shipments per pickup date. Only keep rows inside your chosen pickup range, delivered range (if set), locations, and service.'; }
+
+  // Loc multi
+  function populateLocMulti(){ const sel=qs('#locMulti'); const uniq=Array.from(new Set(state.data.map(r=>r['B Scan Loc']).filter(Boolean))).sort(); const saved=(JSON.parse(localStorage.getItem('lab_locMulti')||'[]')); sel.innerHTML=''; uniq.forEach(v=>{ const opt=document.createElement('option'); opt.value=v; opt.textContent=v; if(saved.includes(v)) opt.selected=true; sel.appendChild(opt); }); }
+  function getSelectedLocs(){ const sel=qs('#locMulti'); return Array.from(sel.selectedOptions).map(o=>o.value).filter(Boolean); }
+
+  // Data load
+  function loadData(rows){ state.data = rows.map(r=>({ Pro:r['Pro'], 'B Scan Loc':(r['B Scan Loc']||'').toUpperCase(), Service:r['Service']||'', PickupDate:r['PickupDate']||'', DelivDate:r['DelivDate']||'', Weight:+r['Weight']||0, Status:r['Status']||'' })); populateLocMulti(); }
+  qs('#fileInput').addEventListener('change',(e)=>{ const f=e.target.files?.[0]; if(!f) return; const reader=new FileReader(); reader.onload=()=>{ loadData(parseCSV(String(reader.result))); qs('#state-pill').innerHTML='State: <strong style="margin-left:6px">User Data</strong>'; setDefaultsFromData(); applyFilters(); }; reader.readAsText(f); });
+
+  // Defaults
+  function setDefaultsFromData(){ const sortAsc=(a,b)=>a.localeCompare(b); const pDates=state.data.map(r=>r.PickupDate).filter(Boolean).sort(sortAsc); const dDates=state.data.map(r=>r.DelivDate).filter(Boolean).sort(sortAsc); if(!pDates.length) return; pickRange.setBounds(pDates[0], pDates[pDates.length-1]); delivRange.setBounds(dDates[0]||pDates[0], dDates[dDates.length-1]||pDates[pDates.length-1]); pickRange.setRange(pDates[0], pDates[pDates.length-1]); if(dDates.length) delivRange.setRange(dDates[0], dDates[dDates.length-1]); updatePickerLabels(); }
+
+  // Apply/Clear
+  function applyFilters(){ buildSQLAndExplain(); const p=pickRange.getRange(); const d=delivRange.getRange(); const locs=new Set(getSelectedLocs()); const svc=qs('#service').value; state.filtered = state.data.filter(r=>{ const pd=r.PickupDate? new Date(r.PickupDate):null; const dd=r.DelivDate? new Date(r.DelivDate):null; if(p.from&&p.to){ const pf=new Date(p.from), pt=new Date(p.to); if(!pd || pd<pf || pd>pt) return false; } if(d.from&&d.to){ const df=new Date(d.from), dt=new Date(d.to); if(!dd || dd<df || dd>dt) return false; } if(locs.size && !locs.has(r['B Scan Loc'])) return false; if(svc && r.Service!==svc) return false; return true; }); localStorage.setItem('lab_locMulti', JSON.stringify(Array.from(locs))); renderTable(); renderKPIs(); renderByCategory(); renderChart(); }
+  qs('#applyFilters').addEventListener('click', applyFilters);
+  qs('#clearFilters').addEventListener('click', ()=>{ setDefaultsFromData(); const sel=qs('#locMulti'); Array.from(sel.options).forEach(o=>o.selected=false); qs('#service').value=''; applyFilters(); });
+  qs('#applyGuardrails').addEventListener('click', ()=> renderChart());
+  qs('#pickupClear').addEventListener('click', ()=>{ pickRange.clear(); updatePickerLabels(); });
+  qs('#delivClear').addEventListener('click', ()=>{ delivRange.clear(); updatePickerLabels(); });
+
+  // Table/KPI/Categories
+  function renderTable(){ const tb=qs('#tbl tbody'); tb.innerHTML=''; for(const r of state.filtered){ const tr=document.createElement('tr'); tr.innerHTML=`<td class="mono">${r.Pro}</td><td>${r['B Scan Loc']}</td><td>${r.Service}</td><td>${r.PickupDate}</td><td>${r.DelivDate}</td><td class="mono">${fmt(r.Weight)}</td><td>${badge(r.Status)}</td>`; tb.appendChild(tr);} }
+  function badge(s){ const t=String(s||'').toLowerCase(); if(t.includes('deliver')) return `<span class="badge b-ok">${s}</span>`; if(t.includes('transit')) return `<span class="badge b-warn">${s}</span>`; return `<span class="badge b-bad">${s||'Unknown'}</span>`; }
+  function renderKPIs(){ const c=state.filtered.length; const d=state.filtered.filter(r=>/delivered/i.test(r.Status)).length; const it=state.filtered.filter(r=>/transit/i.test(r.Status)).length; const w=state.filtered.reduce((a,r)=>a+(r.Weight||0),0); const pct=c?Math.round(d*100/c):0; const grid=qs('#kpiGrid'); grid.innerHTML=''; [{label:'Total Shipments',value:fmt(c)},{label:'Delivered %',value:pct+'%'},{label:'In Transit',value:fmt(it)},{label:'Total Weight',value:fmt(w)+' lb'}].forEach(it=>{ const card=document.createElement('div'); card.className='card'; card.innerHTML=`<div class="muted" style="margin-bottom:6px">${it.label}</div><div style="font-size:22px;font-weight:700">${it.value}</div>`; grid.appendChild(card); }); }
+  function renderByCategory(){ const el=qs('#byCategory'); el.innerHTML=''; const groupBy=(key)=>{ const m=new Map(); for(const r of state.filtered){ const k=r[key]||''; m.set(k,(m.get(k)||0)+1);} return Array.from(m.entries()).sort((a,b)=>b[1]-a[1]);}; [['Service','By Service'],['B Scan Loc','By B Scan Loc']].forEach(([key,title])=>{ const card=document.createElement('div'); card.className='card'; const rows=groupBy(key).map(([k,v])=>`<div style=\"display:flex;justify-content:space-between\"><span>${k||'—'}</span><strong>${fmt(v)}</strong></div>`).join(''); card.innerHTML=`<div class="muted" style="margin-bottom:6px">${title}</div>${rows||'<span class=\"muted\">No data</span>'}`; el.appendChild(card); }); }
+
+  // Chart & forecast
+  function renderChart(){ const ctx=qs('#chart').getContext('2d'); const map=new Map(); for(const r of state.filtered){ if(!r.PickupDate) continue; map.set(r.PickupDate,(map.get(r.PickupDate)||0)+1); } const keys=[...map.keys()].sort(); if(keys.length===0){ if(state.chart){ state.chart.destroy(); state.chart=null; } return; } const startDate=new Date(keys[0]); const endDate=new Date(keys[keys.length-1]); const dayMs=86400000; const dates=[]; const counts=[]; for(let t=new Date(startDate); t<=endDate; t=new Date(+t+dayMs)){ const key=t.toISOString().slice(0,10); dates.push(key); counts.push(map.get(key)||0); } const futureDays=10; const lastDate=new Date(dates[dates.length-1]); const fmtDate=d=>d.toISOString().slice(0,10); const futureDates=[]; for(let i=1;i<=futureDays;i++){ futureDates.push(new Date(+lastDate + i*dayMs)); } const labels=dates.concat(futureDates.map(fmtDate)); function linreg(y){ const n=y.length; if(n<2) return {m:0,b:(y[0]||0)}; const xs=[...Array(n).keys()]; const sx=xs.reduce((a,b)=>a+b,0); const sy=y.reduce((a,b)=>a+b,0); const sxy=xs.reduce((a,x,i)=>a+x*y[i],0); const sxx=xs.reduce((a,x)=>a+x*x,0); const m=(n*sxy - sx*sy)/(n*sxx - sx*sx || 1); const b=(sy - m*sx)/n; return {m,b}; } const {m,b}=linreg(counts); const sums=Array(7).fill(0), nums=Array(7).fill(0); for(let i=Math.max(0,counts.length-28); i<counts.length; i++){ const d=new Date(dates[i]).getDay(); const trend=Math.max(0.1, m*i + b); const factor=clamp(counts[i]/trend, 0.6, 1.4); sums[d]+=factor; nums[d]++; } const weekdayFactor=Array(7).fill(1).map((_,d)=> nums[d]? (sums[d]/nums[d]) : 1); const actualSeries=counts.slice(); const seed=counts[counts.length-1] ?? 0; function project(mult){ const arr=Array(counts.length-1).fill(null); arr.push(seed); for(let i=1;i<=futureDays;i++){ const idx=counts.length-1 + i; const trendBase=Math.max(0, m*idx + b); const dow=futureDates[i-1].getDay(); const seasonal=weekdayFactor[dow] || 1; const val=Math.max(0, Math.round(trendBase * seasonal * (1+mult))); arr.push(val); } return arr; } const minPct=Number(qs('#minPct').value||-20)/100; const optPct=Number(qs('#optPct').value||25)/100; const avgSeries=project(0), minSeries=project(minPct), optSeries=project(optPct); const data={ labels, datasets:[ { label:'Actual', data: actualSeries, borderWidth:2, fill:false, tension:.3 }, { label:'Min (Forecast)', data: minSeries, borderWidth:2, fill:false, tension:.3, borderDash:[6,4] }, { label:'Avg (Forecast)', data: avgSeries, borderWidth:3, fill:false, tension:.3, borderDash:[6,4] }, { label:'Optimistic (Forecast)', data: optSeries, borderWidth:2, fill:false, tension:.3, borderDash:[6,4] }, ]}; const options={ responsive:true, maintainAspectRatio:false, plugins:{ legend:{position:'bottom'}, tooltip:{mode:'index',intersect:false}, zoom:{ pan:{enabled:true, mode:'x'}, zoom:{wheel:{enabled:true}, pinch:{enabled:true}, mode:'x'} } }, interaction:{mode:'nearest',intersect:false}, scales:{ y:{ beginAtZero:true, ticks:{precision:0} } } }; if(state.chart){ state.chart.data=data; state.chart.options=options; state.chart.update(); } else { state.chart=new Chart(ctx,{type:'line',data,options}); } qs('#zoomIn').onclick=()=> state.chart.zoom(1.2); qs('#zoomOut').onclick=()=> state.chart.zoom(0.8); qs('#resetZoom').onclick=()=> state.chart.resetZoom(); }
+
+  // Initial load
+  loadData(parseCSV(demoCSV));
+  setDefaultsFromData();
+  applyFilters();
+})();
+</script>
+</body>
+</html>
